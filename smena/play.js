@@ -51,15 +51,46 @@ apply(state,side)
 try{localStorage.setItem(key,JSON.stringify(state))}catch{stored=false}
 setTimeout(()=>{render();let e=event(i);if(e&&!ended())show('Последствия решения №'+(e[0]+1),'<p>«'+deck[e[0]].answers[e[1]]+'»</p><p>'+e[2]+'</p><b>'+dif(e[3])+'</b>');window.scrollTo(0,0)},215)}
 function show(title,html){modal.innerHTML='<div class="nav"><h2>'+title+'</h2><button onclick="modal.close()">Закрыть</button></div>'+html;modal.showModal();modal.scrollTop=0}
-function rules(){if(locked)return;show('Правила','<p>Вы начальник отдела экономической безопасности. В каждой партии 50 ситуаций из 100. По каждой из шести тем выпадет восемь или девять разных карточек. Чтобы закончить игру, удержите все три показателя выше нуля.</p><p>Безопасность отражает способность отдела защищать людей, имущество и доказательства. Доверие определяет готовность сотрудников сотрудничать. Бюджет оплачивает работу отдела и экстренные меры.</p><p>Потяните портрет влево или вправо, чтобы увидеть ответ. Отпустите за порогом четверти ширины карты, чтобы выбрать. Можно нажать на кнопку или стрелку клавиатуры.</p><p>Последствия некоторых решений проявятся через несколько ходов. Журнал хранится в этом браузере. Баллы условны и не определяют нравственную ценность решения.</p><button class="action" onclick="restart()">Начать заново</button>')}
+function rules(){if(locked)return;show('Правила','<p>Вы начальник отдела экономической безопасности. В каждой партии 50 ситуаций из 100. По каждой из шести тем выпадет восемь или девять разных карточек. Чтобы закончить игру, удержите все три показателя выше нуля.</p><p>Безопасность отражает способность отдела защищать людей, имущество и доказательства. Доверие определяет готовность сотрудников сотрудничать. Бюджет оплачивает работу отдела и экстренные меры.</p><p>Потяните портрет влево или вправо, чтобы увидеть ответ. Отпустите за порогом четверти ширины карты, чтобы выбрать. Можно нажать на кнопку или стрелку клавиатуры.</p><p>Последствия некоторых решений проявятся через несколько ходов. Журнал хранится в этом браузере. После победы или поражения вы получите оценку за ходы, профессиональную добросовестность, противодействие коррупции, независимость, уважение прав сотрудников и баланс показателей. Баллы за отдельные решения появятся в журнале после завершения игры.</p><button class="action" onclick="restart()">Начать заново</button>')}
 function restart(){modal.close();show('Новая попытка','<p>Текущий журнал будет заменён. Сохраните результат перед перезапуском.</p><button onclick="download()">Скачать журнал</button> <button class="action" onclick="reset()">Начать сначала</button>')}
 function reset(){modal.close();state=fresh();deck=state.order.map(i=>pool[i]);try{localStorage.setItem(key,JSON.stringify(state))}catch{}render();window.scrollTo(0,0)}
-function entry(i){let row=state.history[i],e=event(i);return '№'+(i+1)+' • '+person(i)[0]+'\n'+row.q+'\nВаше решение — '+deck[i].answers[row.side]+'\n'+dif(deck[i].effects[row.side])+(e?'\nИз-за хода '+(e[0]+1)+'. '+e[2]+' '+dif(e[3]):'')+'\nОсталось • '+row.after.join(' / ')}
+// Индивидуальные оценки вариантов слева и справа по шкале 0–4 в порядке карточек.
+const rubric=`д41 д24 п43 п42 д40 д34 д14 д42 д41 к14 п14 д42 н42 д24 д43 д43 д42
+н40 н14 н40 н41 н04 п40 п40 н42 н04 н24 п40 н41 н14 п24 н41 к04 п04
+к14 д41 п43 п34 д42 к41 п43 п24 к14 д14 д14 п34 п43 к44 п34 д14 д43
+п42 д42 п43 д14 п34 д43 д44 п43 к04 п42 п40 п43 д34 п44 п41 н42 д42
+п34 п14 п04 п04 п42 д04 п14 п42 п43 н04 п04 п04 п14 д44 п34 д24
+д14 к04 д40 к41 к40 д24 к43 д24 п04 д14 к40 д14 д34 д44 к04 д24`.split(/\s+/)
+const criteria=['Пройденные ходы','Добросовестность','Противодействие коррупции','Независимость','Права сотрудников','Баланс показателей']
+const limits=[20,20,15,15,15,15]
+function mark(i){
+const code=rubric[state.order[i]]
+return {group:1+'дкнп'.indexOf(code[0]),value:+code[state.history[i].side+1]}
+}
+function assessment(){
+const n=state.history.length, counts=[0,0,0,0,0],sum=counts.slice()
+for(let i=0;i<n;i++){let m=mark(i);counts[m.group]++;sum[m.group]+=m.value}
+let points=[Math.round(n*20/50)]
+for(let k=1;k<=4;k++)points.push(Math.round(limits[k]*sum[k]/(4*Math.max(5,counts[k]))))
+points.push(state.v.reduce((a,x)=>a+Math.min(5,Math.floor(x/10)),0))
+const score=points.reduce((a,b)=>a+b,0),grade=score>=85?5:score>=70?4:score>=50?3:2
+const lines=points.map((x,i)=>criteria[i]+' — '+x+' / '+limits[i])
+return {score,grade,lines,points}
+}
+function scoreView(){
+let {score,grade,lines}=assessment()
+return '<div class="boxscore"><h2>Оценка '+grade+' · '+score+' / 100</h2>'+lines.map(x=>'<div class="line">'+x+'</div>').join('')+'<details><summary>Как рассчитана оценка</summary><p>За 50 ходов можно получить 20 баллов пропорционально числу принятых решений. Каждый выбор по одному из четырёх этических критериев даёт от 0 до 4. Средний результат по критерию переводится в его долю от 100 баллов. Если ответов меньше пяти, сумма делится на пять. За каждые 10 оставшихся единиц каждого показателя начисляется 1 балл, максимум 5 за показатель.</p><p>85–100 — отлично, 70–84 — хорошо, 50–69 — удовлетворительно, до 50 — неудовлетворительно. Это игровая оценка. Подробные баллы за решения доступны в журнале.</p></details></div>'
+}
+function gradeText(){
+let a=assessment()
+return '\nОценка '+a.grade+' · '+a.score+' / 100\n'+a.lines.join('\n')
+}
+function entry(i){let row=state.history[i],e=event(i);return '№'+(i+1)+' • '+person(i)[0]+'\n'+row.q+'\nВаше решение — '+deck[i].answers[row.side]+'\n'+dif(deck[i].effects[row.side])+(e?'\nИз-за хода '+(e[0]+1)+'. '+e[2]+' '+dif(e[3]):'')+(ended()?'\n'+criteria[mark(i).group]+' — '+mark(i).value+' / 4':'')+'\nОсталось • '+row.after.join(' / ')}
 function logbook(){if(locked)return;show('Журнал • '+state.history.length,'<p><button class="action" onclick="download()">Скачать TXT</button></p>'+state.history.map((_,i)=>'<div class="log">'+entry(i).replaceAll('\n','<br>')+'</div>').reverse().join(''))}
 function reason(){return ['Отдел не смог контролировать операции. Руководство передало проверки внешним аудиторам.','Сотрудники отказались давать показания и работать с вашим отделом. Коллектив потребовал вашей отставки.','На охрану и расследования не осталось средств. Совет распустил ваш отдел.']}
 function summary(){let h=state.history,n=h.length,failed=state.v.map((x,i)=>x===0?i:-1).filter(i=>i>=0)
 return (failed.length?'Поражение на ходу '+n:ended()?'Вы прошли 50 ходов':'Ходов пройдено — '+n)+'\n'+failed.map(k=>labels[k]+' — 0. '+reason()[k]).join('\n')+'\n'+labels.map((l,k)=>l+' '+state.v[k]).join(' • ')}
-function download(){let a=document.createElement('a');a.download='Отдел — '+state.history.length+' ходов.txt';a.href=URL.createObjectURL(new Blob(['\ufeff',summary(),'\n\n',state.history.map((_,i)=>entry(i)).join('\n\n')],{type:'text/plain;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+function download(){let a=document.createElement('a');a.download='Отдел — '+state.history.length+' ходов.txt';a.href=URL.createObjectURL(new Blob(['\ufeff',summary(),ended()?gradeText():'','\n\n',state.history.map((_,i)=>entry(i)).join('\n\n')],{type:'text/plain;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 function finalScreen(){
 let h=state.history,n=h.length,k=state.v.indexOf(0),last=h[n-1],e=event(n-1)
 let details=''
@@ -67,7 +98,7 @@ state.v.forEach((x,m)=>{if(x)return;details+='<p class="danger">'+labels[m]+' �
 let losses=h.map((r,i)=>[i,r.delta[m]]).filter(a=>a[1]<0).slice(-4).reverse()
 for(let [i,num] of losses)details+='<div class="line"><span>№'+(i+1)+' · '+deck[i].answers[h[i].side]+(event(i)?'<br><small>'+event(i)[2]+'</small>':'')+'</span><b class="danger">'+num+'</b></div>'
 })
-$('field').innerHTML='<section class="panel"><div class="chapter">Отдел &nbsp; / &nbsp; '+n+' из 50</div><h1>'+(k>=0?'Вы проиграли':'Вы выдержали 50 ходов')+'</h1><p>Последнее решение — «'+deck[n-1].answers[last.side]+'».</p>'+(k<0?'<p>Отдел сохранил полномочия. Самый низкий показатель — '+labels[state.v.indexOf(Math.min(...state.v))].toLowerCase()+' ('+Math.min(...state.v)+').</p><b>Разбор партии</b>'+topics.map((t,j)=>'<div class="line">'+t+'<b>'+deck.filter(d=>d.topic===j).length+'</b></div>').join(''):details)+'<button class="action" onclick="download()">Скачать результат и решения</button><button onclick="restart()">Играть ещё раз</button></section>'
+$('field').innerHTML='<section class="panel"><div class="chapter">Отдел &nbsp; / &nbsp; '+n+' из 50</div><h1>'+(k>=0?'Вы проиграли':'Вы выдержали 50 ходов')+'</h1>'+scoreView()+'<p>Последнее решение — «'+deck[n-1].answers[last.side]+'».</p>'+(k<0?'<p>Отдел сохранил полномочия. Самый низкий показатель — '+labels[state.v.indexOf(Math.min(...state.v))].toLowerCase()+' ('+Math.min(...state.v)+').</p><b>Разбор партии</b>'+topics.map((t,j)=>'<div class="line">'+t+'<b>'+deck.filter(d=>d.topic===j).length+'</b></div>').join(''):details)+'<button class="action" onclick="download()">Скачать результат и решения</button><button onclick="restart()">Играть ещё раз</button></section>'
 }
 document.addEventListener('keydown',e=>{if(!e.repeat&&!modal.open&&!drag&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();pick(+(e.key==='ArrowRight'))}})
 try{localStorage.setItem(key,JSON.stringify(state))}catch{stored=false}
